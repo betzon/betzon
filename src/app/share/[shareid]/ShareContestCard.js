@@ -1,12 +1,12 @@
 "use client"
 import { useId, useState } from 'react'
 import Image from 'next/image'
-import { isShareJoinable, shareParticipantResult } from './shareSettlement.mjs'
-import { formatMxPick } from './loadShareContest.mjs'
-import { Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Stack, Typography } from '@mui/material'
+import { formatSoccerStat, getClosingLabel, isShareJoinable, isShareProcessed, shareParticipantResult } from './shareSettlement.mjs'
+import { Avatar, Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Stack, Typography } from '@mui/material'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faCircleInfo } from '@fortawesome/free-solid-svg-icons'
 import logo from '../../assets/logo.svg'
+import MxShareSlip from './MxShareSlip'
 
 const colors = {
     dark: '#0C0D11',
@@ -28,11 +28,11 @@ function formatPayout(amount) {
 
 function getJoinCta(contest) {
     const viewer = contest?.finances?.viewer ?? contest?.viewer
-    const maxWin = formatPayout(viewer?.gross_potential)
+    const maxWin = formatPayout(contest.sport === 'mx' ? contest.max_win : viewer?.gross_potential)
     if (!maxWin) return null
     return {
         maxWin,
-        multiple: viewer?.winnings_multiple ?? '2x',
+        multiple: viewer?.winnings_multiple,
     }
 }
 
@@ -67,7 +67,7 @@ function athleteName(athlete) {
     return { first: parts[0], last: parts.slice(1).join(' '), display: full }
 }
 
-function AthleteBlock({ athlete }) {
+function AthleteBlock({ athlete, prop, processed }) {
     const name = athleteName(athlete)
     const details = athlete?.athlete_name
         ? [athlete?.position, athlete?.team_full_name || athlete?.team_name].filter(Boolean).join(' • ')
@@ -75,11 +75,12 @@ function AthleteBlock({ athlete }) {
     const eventName = athlete?.event_name ?? ''
     const timeLabel = formatEventTime(athlete?.event_start_time)
     const stacked = Boolean(name.first && name.last && athlete?.athlete_name)
+    const result = formatSoccerStat(athlete, prop, processed)
 
     return (
         <Box
             sx={{
-                width: '100%',
+                minWidth: 0,
                 backgroundColor: colors.darkGray,
                 border: `1px solid ${colors.subgray}`,
                 borderRadius: '16px',
@@ -104,10 +105,10 @@ function AthleteBlock({ athlete }) {
             ) : null}
             {stacked ? (
                 <>
-                    <Typography sx={{ color: colors.light, fontWeight: 600, fontSize: 22, lineHeight: 1.15 }}>
+                    <Typography sx={{ color: colors.light, fontWeight: 600, fontSize: 20, lineHeight: 1.15, overflowWrap: 'anywhere' }}>
                         {name.first}
                     </Typography>
-                    <Typography sx={{ color: colors.light, fontWeight: 600, fontSize: 22, lineHeight: 1.15 }}>
+                    <Typography sx={{ color: colors.light, fontWeight: 600, fontSize: 20, lineHeight: 1.15, overflowWrap: 'anywhere' }}>
                         {name.last}
                     </Typography>
                 </>
@@ -137,38 +138,58 @@ function AthleteBlock({ athlete }) {
                     </Typography>
                 </Box>
             ) : null}
+            {result && (
+                <Typography component="p" sx={{ color: colors.primaryLight, bgcolor: colors.primaryOpaque, borderRadius: 6,
+                    px: 1, py: 0.4, display: 'table', fontSize: 13, fontWeight: 700, mx: 'auto', mt: 1 }}>
+                    {result}
+                </Typography>
+            )}
+            {processed && athlete.stat_components?.length > 0 && (
+                <Box component="details" sx={{ color: colors.lightestGray, mt: 0.5, fontSize: 12 }}>
+                    <Box component="summary" sx={{ cursor: 'pointer' }}>Stat breakdown</Box>
+                    {athlete.stat_components.map(component => (
+                        <Typography key={component.results_code} sx={{ fontSize: 12 }}>
+                            {formatSoccerStat({ stat_count: component.count, stat_name: component.display_name })}
+                            {Number(component.weight) !== 1 && ` × ${component.weight}`}
+                        </Typography>
+                    ))}
+                </Box>
+            )}
         </Box>
     )
 }
 
-function ParticipantLine({ username, suffix, userLogo, result }) {
+function ParticipantLine({ participant, suffix, result }) {
+    const { username, userLogo, won, lost, win_rate } = participant ?? {}
     if (!username) return null
+    const hasWinRate = (Number(won || 0) + Number(lost || 0)) > 0 && win_rate != null && Number.isFinite(Number(win_rate))
     return (
         <Stack direction="row" spacing={1} alignItems="center" justifyContent="center" sx={{ flexWrap: 'wrap', rowGap: 1 }}>
-            <Box
+            <Avatar
+                src={userLogo || undefined}
+                alt=""
                 sx={{
                     width: 36,
                     height: 36,
                     borderRadius: '50%',
                     overflow: 'hidden',
-                    backgroundColor: userLogo ? colors.darkGray : colors.primaryOpaque,
+                    bgcolor: '#1F222C',
+                    color: colors.light,
+                    fontSize: 14,
                     border: `1px solid ${colors.subgray}`,
                     flexShrink: 0,
                 }}
             >
-                {userLogo ? (
-                    <Box
-                        component="img"
-                        src={userLogo}
-                        alt={`@${username}`}
-                        sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    />
-                ) : null}
-            </Box>
+                {username[0].toUpperCase()}
+            </Avatar>
             <Typography sx={{ color: colors.light, fontWeight: 500, fontSize: 15 }}>
                 @{username}
                 <Box component="span" sx={{ fontWeight: 600 }}>{suffix}</Box>
             </Typography>
+            {hasWinRate && <Typography component="span" sx={{ px: 1, py: 0.35, borderRadius: 5,
+                bgcolor: colors.darkGray, border: `1px solid ${colors.subgray}`, color: colors.lightestGray, fontSize: 12, fontWeight: 700 }}>
+                {Math.round(Number(win_rate) * 100)}% WR
+            </Typography>}
             {result ? (
                 <Box component="span" aria-label={`${result.outcome}: ${result.label}`} sx={{
                     borderRadius: 1000, px: 1.25, py: 0.5, color: colors.light,
@@ -215,7 +236,11 @@ export default function ShareContestCard({
     const [explainerOpen, setExplainerOpen] = useState(false)
     const explainerId = useId()
     const isMx = contest?.sport === 'mx'
-    const explanation = contest?.config?.prop_explainer?.opponent
+    const matchup = isMx && contest.legs.length === 1 && contest.legs[0].opponent_rider ? contest.legs[0] : null
+    const explanation = isMx
+        ? (matchup ? `${matchup.rider} has to beat ${matchup.opponent_rider} by more than ${matchup.line} positions for the creator to win.`
+            : 'The creator wins if every pick wins. If you challenge, you win if any of the creator’s picks loses.')
+        : contest?.config?.prop_explainer?.opponent
         || 'Challenge this pick by taking the opposite side in Betzon. Open the contest in the app to review its winning conditions and payout before joining.'
     const winners = contest?.winners ?? []
     const losers = contest?.losers ?? []
@@ -226,6 +251,8 @@ export default function ShareContestCard({
     const creator = contest?.creator
     const opponents = contest?.opponents ?? []
     const joinCta = isShareJoinable(contest) ? getJoinCta(contest) : null
+    const processed = isShareProcessed(contest)
+    const closing = getClosingLabel(contest)
 
     return (
         <Stack
@@ -236,23 +263,15 @@ export default function ShareContestCard({
                 px: 1.5,
             }}
         >
-            {isMx ? (
-                <Stack spacing={1.25}>
-                    <Typography component="h1" align="center" sx={{ color: colors.light, fontWeight: 700, fontSize: 24 }}>
-                        {contest.event_name}
-                    </Typography>
-                    {contest.legs.map((leg, index) => (
-                        <Box key={index} sx={{ backgroundColor: colors.darkGray, border: `1px solid ${colors.subgray}`, borderRadius: '16px', p: 2, textAlign: 'center' }}>
-                            <Typography sx={{ color: colors.light, fontWeight: 700, fontSize: 20 }}>{leg.rider}</Typography>
-                            <Typography sx={{ color: colors.primaryLight, fontSize: 15 }}>{formatMxPick(leg)}</Typography>
-                            {leg.class_name && <Typography sx={{ color: colors.lightestGray, fontSize: 14 }}>{leg.class_name}</Typography>}
-                        </Box>
+            {isMx ? <MxShareSlip contest={contest} /> : <Stack spacing={1.25}>
+                {closing && <Typography align="right" sx={{ color: colors.lightestGray, fontSize: 13 }}>
+                    {closing.label} <Box component="time" dateTime={contest.close_time}>{closing.time}</Box>
+                </Typography>}
+                {winners.length > 0 && <Box sx={{ display: 'grid', gap: 0.75, gridTemplateColumns: winners.length > 1 ? 'repeat(2, minmax(0, 1fr))' : '1fr' }}>
+                    {winners.map((athlete, index) => (
+                        <AthleteBlock key={athlete?.athlete_id ?? athlete?.team_id ?? `w-${index}`} athlete={athlete} prop={propLabel} processed={processed} />
                     ))}
-                </Stack>
-            ) : <Stack spacing={1.25}>
-                {winners.map((athlete, index) => (
-                    <AthleteBlock key={athlete?.athlete_id ?? athlete?.team_id ?? `w-${index}`} athlete={athlete} />
-                ))}
+                </Box>}
 
                 <Stack direction="row" alignItems="center" spacing={1}>
                     <Box sx={{ flex: 1, height: '1px', backgroundColor: colors.subgray }} />
@@ -285,23 +304,28 @@ export default function ShareContestCard({
                     <Box sx={{ flex: 1, height: '1px', backgroundColor: colors.subgray }} />
                 </Stack>
 
-                {losers.map((athlete, index) => (
-                    <AthleteBlock key={athlete?.athlete_id ?? athlete?.team_id ?? `l-${index}`} athlete={athlete} />
-                ))}
+                {losers.length > 0 && <Box sx={{ display: 'grid', gap: 0.75, gridTemplateColumns: losers.length > 1 ? 'repeat(2, minmax(0, 1fr))' : '1fr' }}>
+                    {losers.map((athlete, index) => (
+                        <AthleteBlock key={athlete?.athlete_id ?? athlete?.team_id ?? `l-${index}`} athlete={athlete} prop={propLabel} processed={processed} />
+                    ))}
+                </Box>}
             </Stack>}
+
+            {contest.caption?.trim() && <Typography align="center" sx={{ color: colors.light, fontSize: 16, overflowWrap: 'anywhere' }}>
+                {creator?.username && <Box component="span" sx={{ fontWeight: 700 }}>@{creator.username} </Box>}
+                {contest.caption.trim()}
+            </Typography>}
 
             <Stack spacing={0.75} alignItems="center">
                 <ParticipantLine
-                    username={creator?.username}
-                    userLogo={creator?.userLogo}
+                    participant={creator}
                     suffix="'s Pick"
                     result={shareParticipantResult(contest, creator, 'creator')}
                 />
                 {opponents.map((opponent) => (
                     <ParticipantLine
                         key={opponent?.id ?? opponent?.username}
-                        username={opponent?.username}
-                        userLogo={opponent?.userLogo}
+                        participant={opponent}
                         suffix=" Challenged"
                         result={shareParticipantResult(contest, opponent, 'opponent')}
                     />
@@ -330,7 +354,7 @@ export default function ShareContestCard({
                         {`Max Win: $${joinCta.maxWin}`}
                     </Typography>
                     <Typography sx={{ color: colors.light, fontWeight: 600, fontSize: 16, mt: 0.4 }}>
-                        {`Tap to Challenge This Pick • Win ${joinCta.multiple}`}
+                        {joinCta.multiple ? `Tap to Challenge This Pick • Win ${joinCta.multiple}` : 'Tap to Challenge This Pick'}
                     </Typography>
                 </Box>
             ) : null}
@@ -360,7 +384,7 @@ export default function ShareContestCard({
                 ) : null}
             </Box>
 
-            {!isMx && <Button
+            <Button
                 variant="text"
                 onClick={() => setExplainerOpen(true)}
                 aria-haspopup="dialog"
@@ -376,7 +400,7 @@ export default function ShareContestCard({
                 }}
             >
                 How does this work?
-            </Button>}
+            </Button>
 
             <Dialog
                 open={explainerOpen}
@@ -395,14 +419,14 @@ export default function ShareContestCard({
                     <DialogContentText id={`${explainerId}-description`} sx={{ color: colors.lightestGray, textAlign: 'center', fontSize: 16, lineHeight: 1.6 }}>
                         {explanation}
                     </DialogContentText>
-                    <Box sx={{ mt: 3, textAlign: 'center' }}>
+                    {!isMx && <Box sx={{ mt: 3, textAlign: 'center' }}>
                         <Typography sx={{ color: colors.successLight, fontWeight: 700, fontSize: 18 }}>
                             WR · Win Rate
                         </Typography>
                         <Typography sx={{ color: colors.lightestGray, fontSize: 16, mt: 1, lineHeight: 1.6 }}>
                             The percent of settled contests this profile has won. Refunds do not count.
                         </Typography>
-                    </Box>
+                    </Box>}
                 </DialogContent>
                 <DialogActions sx={{ justifyContent: 'center', pb: 2 }}>
                     <Button
