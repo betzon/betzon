@@ -6,7 +6,7 @@ import {
     shareSideNames,
     fetchShareContest,
     formatPropLabel,
-    parseShareContestId,
+    parseShareContestKey,
     pickContestImage,
 } from '../../../../share/[shareid]/shareContestMeta.mjs'
 
@@ -57,7 +57,7 @@ function NameBlock({ name, align }) {
 }
 
 export async function GET(request, { params }) {
-    const contestId = parseShareContestId(params?.shareid)
+    const contestId = parseShareContestKey(params?.shareid)
     const contest = contestId ? await fetchShareContest(contestId) : null
     const origin = new URL(request.url).origin
     const [logoSrc, contestImageSrc, interBlack] = await Promise.all([
@@ -67,7 +67,7 @@ export async function GET(request, { params }) {
     ])
     const winners = shareSideNames(contest?.winners)
     const losers = shareSideNames(contest?.losers)
-    const prop = formatPropLabel(contest?.config?.prop ?? contest?.prop) || 'Contest'
+    const prop = contest?.sport === 'mx' ? contest.event_name : formatPropLabel(contest?.config?.prop ?? contest?.prop) || 'Contest'
     const creator = contest?.creator?.username
     const title = contest ? buildShareTitle(contest) : 'Betzon Contest'
 

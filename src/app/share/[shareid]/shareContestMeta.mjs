@@ -1,7 +1,7 @@
 import { isShareJoinable, isShareProcessed } from './shareSettlement.mjs'
-import { parseShareContestId } from './loadShareContest.mjs'
+import { formatMxPick, parseShareContestId, parseShareContestKey } from './loadShareContest.mjs'
 
-export { parseShareContestId }
+export { parseShareContestId, parseShareContestKey }
 
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.betzon.com').replace(/\/$/, '')
 export const OG_IMAGE_WIDTH = 1200
@@ -45,6 +45,10 @@ export function shareSideNames(items) {
 
 export function buildShareTitle(contest) {
     if (!contest) return 'Betzon Contest'
+    if (contest.sport === 'mx') {
+        return contest.legs.map(leg => [leg.rider, leg.opponent_rider].filter(Boolean).join(' vs ')).join(' & ')
+            || 'Betzon MX Contest'
+    }
     const winners = shareSideNames(contest.winners).join(' & ')
     const losers = shareSideNames(contest.losers).join(' & ')
     const prop = formatPropLabel(contest.config?.prop ?? contest.prop)
@@ -55,6 +59,7 @@ export function buildShareTitle(contest) {
 }
 
 export function buildShareLinkTitle(contest) {
+    if (contest?.sport === 'mx') return `${buildShareTitle(contest)} · ${contest.event_name}`
     if (isShareProcessed(contest)) return contest?.statuses?.result_status === 'refunded' ? 'Contest refunded · Betzon' : 'The results are in! See who won on Betzon.'
     if (contest && !isShareJoinable(contest)) return buildShareTitle(contest)
     const viewer = contest?.finances?.viewer ?? contest?.viewer
@@ -67,6 +72,9 @@ export function buildShareLinkTitle(contest) {
 }
 
 export function buildShareDescription(contest) {
+    if (contest?.sport === 'mx') {
+        return contest.legs.map(leg => `${leg.rider} · ${formatMxPick(leg)}`).join('. ')
+    }
     const explainer = contest?.config?.prop_explainer?.opponent
     if (explainer) return explainer
     const creator = contest?.creator?.username
@@ -100,12 +108,15 @@ export async function fetchShareContest(contestId, {
 }
 
 export async function requestShareContest(contestId, { fetchImpl = fetch, timeoutMs = 8000 } = {}) {
-    const id = parseShareContestId(contestId)
-    if (!id) throw Object.assign(new Error('Invalid contest id'), { status: 400 })
+    const key = parseShareContestKey(contestId)
+    if (!key) throw Object.assign(new Error('Invalid contest id'), { status: 400 })
+    const isMx = key.startsWith('mx-')
+    const id = isMx ? key.slice(3) : key
+    const endpoint = isMx ? `mx/${id}` : id
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)
     try {
-        const response = await fetchImpl(`${API_BASE}/landing/share/${id}`, {
+        const response = await fetchImpl(`${API_BASE}/landing/share/${endpoint}`, {
             headers: {
                 'Content-Type': 'application/json',
                 platform: 'web',
@@ -119,7 +130,9 @@ export async function requestShareContest(contestId, { fetchImpl = fetch, timeou
         }
         if (!response.ok) throw new Error('Contest unavailable')
         const data = await response.json()
-        if (parseShareContestId(data?.contest?.id) !== id) throw new Error('Contest unavailable')
+        if (parseShareContestId(data?.contest?.id) !== id ||
+            (data.contest.sport === 'mx') !== isMx ||
+            (isMx && (!Array.isArray(data.contest.legs) || !data.contest.legs.length))) throw new Error('Contest unavailable')
         return data
     } finally {
         clearTimeout(timer)

@@ -2,6 +2,7 @@
 import { useId, useState } from 'react'
 import Image from 'next/image'
 import { isShareJoinable, shareParticipantResult } from './shareSettlement.mjs'
+import { formatMxPick } from './loadShareContest.mjs'
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Stack, Typography } from '@mui/material'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faCircleInfo } from '@fortawesome/free-solid-svg-icons'
@@ -213,6 +214,7 @@ export default function ShareContestCard({
 }) {
     const [explainerOpen, setExplainerOpen] = useState(false)
     const explainerId = useId()
+    const isMx = contest?.sport === 'mx'
     const explanation = contest?.config?.prop_explainer?.opponent
         || 'Challenge this pick by taking the opposite side in Betzon. Open the contest in the app to review its winning conditions and payout before joining.'
     const winners = contest?.winners ?? []
@@ -234,7 +236,20 @@ export default function ShareContestCard({
                 px: 1.5,
             }}
         >
-            <Stack spacing={1.25}>
+            {isMx ? (
+                <Stack spacing={1.25}>
+                    <Typography component="h1" align="center" sx={{ color: colors.light, fontWeight: 700, fontSize: 24 }}>
+                        {contest.event_name}
+                    </Typography>
+                    {contest.legs.map((leg, index) => (
+                        <Box key={index} sx={{ backgroundColor: colors.darkGray, border: `1px solid ${colors.subgray}`, borderRadius: '16px', p: 2, textAlign: 'center' }}>
+                            <Typography sx={{ color: colors.light, fontWeight: 700, fontSize: 20 }}>{leg.rider}</Typography>
+                            <Typography sx={{ color: colors.primaryLight, fontSize: 15 }}>{formatMxPick(leg)}</Typography>
+                            {leg.class_name && <Typography sx={{ color: colors.lightestGray, fontSize: 14 }}>{leg.class_name}</Typography>}
+                        </Box>
+                    ))}
+                </Stack>
+            ) : <Stack spacing={1.25}>
                 {winners.map((athlete, index) => (
                     <AthleteBlock key={athlete?.athlete_id ?? athlete?.team_id ?? `w-${index}`} athlete={athlete} />
                 ))}
@@ -273,7 +288,7 @@ export default function ShareContestCard({
                 {losers.map((athlete, index) => (
                     <AthleteBlock key={athlete?.athlete_id ?? athlete?.team_id ?? `l-${index}`} athlete={athlete} />
                 ))}
-            </Stack>
+            </Stack>}
 
             <Stack spacing={0.75} alignItems="center">
                 <ParticipantLine
@@ -345,7 +360,7 @@ export default function ShareContestCard({
                 ) : null}
             </Box>
 
-            <Button
+            {!isMx && <Button
                 variant="text"
                 onClick={() => setExplainerOpen(true)}
                 aria-haspopup="dialog"
@@ -361,7 +376,7 @@ export default function ShareContestCard({
                 }}
             >
                 How does this work?
-            </Button>
+            </Button>}
 
             <Dialog
                 open={explainerOpen}

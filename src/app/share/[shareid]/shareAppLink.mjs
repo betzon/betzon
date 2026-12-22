@@ -1,3 +1,5 @@
+import { parseShareContestKey } from './loadShareContest.mjs'
+
 export const APP_STORE_URL = 'https://apps.apple.com/us/app/betzon/id6550891419'
 export const ANDROID_PACKAGE = 'com.betzon.mobile'
 
@@ -30,7 +32,8 @@ export async function detectInstalledApp(navigator) {
 // Invoke only from a tap. Cancelling on background prevents a delayed store
 // redirect when someone successfully opens Betzon and later returns to Safari.
 export function openSharedContest({ contestId, os, window, document, onFallback, onLeaving }) {
-    if (!/^[1-9]\d*$/.test(String(contestId ?? ''))) return () => {}
+    const key = parseShareContestKey(contestId)
+    if (!key) return () => {}
     if (os === 'desktop') {
         window.location.assign(APP_STORE_URL)
         return () => {}
@@ -60,7 +63,7 @@ export function openSharedContest({ contestId, os, window, document, onFallback,
         if (os === 'apple') window.location.assign(APP_STORE_URL)
     }, 2500)
     try {
-        window.location.assign(`myapp://share/${contestId}`)
+        window.location.assign(`myapp://share/${key}`)
     } catch {
         cleanup()
         onFallback?.()

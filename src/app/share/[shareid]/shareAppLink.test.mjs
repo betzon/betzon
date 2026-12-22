@@ -36,6 +36,14 @@ test('iOS opens the exact shared contest and falls back to the App Store', () =>
     assert.deepEqual(b.urls, ['myapp://share/123', APP_STORE_URL])
 })
 
+test('passes the MX namespace and rider contest ID to the app', () => {
+    for (const os of ['apple', 'android']) {
+        const b = browser()
+        openSharedContest({ ...b, contestId: 'mx-191', os })
+        assert.deepEqual(b.urls, ['myapp://share/mx-191'])
+    }
+})
+
 test('successful app handoff cancels store redirect even after returning', () => {
     const b = browser()
     let left = false

@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import Image from 'next/image'
 import { useParams, useSearchParams } from 'next/navigation'
 import ShareContestCard from './ShareContestCard'
-import { loadShareContest, parseShareContestId } from './loadShareContest.mjs'
+import { loadShareContest, parseShareContestKey } from './loadShareContest.mjs'
 import logo from '../../assets/logo.svg'
 
 import { detectOs, openSharedContest, parseSharePreview } from './shareAppLink.mjs'
@@ -59,7 +59,7 @@ const BetzonShare = () => {
     const { shareid } = useParams()
     const searchParams = useSearchParams()
     const preview = parseSharePreview(searchParams)
-    const contestId = useMemo(() => parseShareContestId(shareid), [shareid])
+    const contestId = useMemo(() => parseShareContestKey(shareid), [shareid])
     const [deviceOs, setDeviceOs] = useState(null)
     const [opening, setOpening] = useState(false)
     const [openHint, setOpenHint] = useState('')

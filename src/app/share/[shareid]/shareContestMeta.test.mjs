@@ -86,6 +86,26 @@ test('distinguishes invalid, missing and temporarily unavailable contests', asyn
     await assert.rejects(requestShareContest('192', { fetchImpl: async () => ({ status: 503 }) }), /Contest unavailable/)
 })
 
+test('uses the MX endpoint, sport and exact ID for a rider contest', async () => {
+    const riderContest = {
+        id: 191,
+        sport: 'mx',
+        event_name: 'Anaheim 1',
+        legs: [{ rider: 'Eli Tomac', opponent_rider: 'Cooper Webb', line: 1.5 }],
+    }
+    const fetchImpl = async (url) => {
+        assert.match(url, /\/landing\/share\/mx\/191$/)
+        return { ok: true, json: async () => ({ contest: riderContest }) }
+    }
+    const contest = await fetchShareContest('mx-191', { fetchImpl })
+    assert.equal(buildShareLinkTitle(contest), 'Eli Tomac vs Cooper Webb · Anaheim 1')
+    assert.equal(buildShareDescription(contest), 'Eli Tomac · Beats Cooper Webb by more than 1.5 positions')
+    assert.equal(shareContestUrl('mx-191'), 'https://www.betzon.com/share/mx-191')
+    assert.equal(shareContestImageUrl('mx-191'), 'https://www.betzon.com/api/share-contest/mx-191/og')
+    const soccerResponse = async () => ({ ok: true, json: async () => ({ contest: contest191 }) })
+    await assert.rejects(requestShareContest('mx-191', { fetchImpl: soccerResponse }), /Contest unavailable/)
+})
+
 test('abbreviates each multi-athlete side independently', () => {
     const pair = [{ athlete_name: 'John Doe' }, { athlete_name: 'Jane Doe' }]
     const single = [{ athlete_name: 'Full Name' }]

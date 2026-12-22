@@ -5,13 +5,13 @@ import {
     buildShareTitle,
     buildShareLinkTitle,
     fetchShareContest,
-    parseShareContestId,
+    parseShareContestKey,
     shareContestImageUrl,
     shareContestUrl,
 } from './shareContestMeta.mjs'
 
 export async function generateMetadata({ params }) {
-    const contestId = parseShareContestId(params?.shareid)
+    const contestId = parseShareContestKey(params?.shareid)
     const shareUrl = contestId ? shareContestUrl(contestId) : 'https://www.betzon.com'
     const contest = contestId ? await fetchShareContest(contestId) : null
     const title = buildShareLinkTitle(contest)
