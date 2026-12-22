@@ -4,16 +4,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import Image from 'next/image'
 import { useParams, useSearchParams } from 'next/navigation'
 import ShareContestCard from './ShareContestCard'
-import { loadShareContest } from './loadShareContest.mjs'
+import { loadShareContest, parseShareContestId } from './loadShareContest.mjs'
 import logo from '../../assets/logo.svg'
 
 import { detectOs, openSharedContest, parseSharePreview } from './shareAppLink.mjs'
-
-function parseShareContestId(value) {
-    const raw = String(value ?? '').trim()
-    if (!/^[1-9]\d*$/.test(raw)) return null
-    return raw
-}
 
 function ShareLoader() {
     return (

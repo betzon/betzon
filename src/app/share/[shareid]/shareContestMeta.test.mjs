@@ -9,6 +9,7 @@ import {
     shareContestUrl,
     shareContestImageUrl,
     fetchShareContest,
+    requestShareContest,
 } from './shareContestMeta.mjs'
 
 const contest191 = {
@@ -62,6 +63,27 @@ test('fetchShareContest returns the contest body', async () => {
         },
     })
     assert.equal(contest.id, 191)
+})
+
+test('shares the requested soccer team matchup using the same data as the preview', async () => {
+    const teamContest = {
+        id: 192,
+        config: { type: 'team_vs_team', prop: 'winner' },
+        statuses: { gate_status: 'locked', result_status: 'not_started' },
+        winners: [{ team_name: 'Chelsea (CHE)' }],
+        losers: [{ team_name: 'Brighton (BHA)' }],
+    }
+    const fetchImpl = async () => ({ ok: true, json: async () => ({ contest: teamContest }) })
+    assert.equal((await requestShareContest('192', { fetchImpl })).contest, teamContest)
+    assert.equal(buildShareLinkTitle(await fetchShareContest('192', { fetchImpl })), 'Chelsea (CHE) vs Brighton (BHA) · Winner')
+    await assert.rejects(requestShareContest('191', { fetchImpl }), /Contest unavailable/)
+    assert.equal(await fetchShareContest('191', { fetchImpl }), null)
+})
+
+test('distinguishes invalid, missing and temporarily unavailable contests', async () => {
+    await assert.rejects(requestShareContest('2147483648'), { status: 400 })
+    await assert.rejects(requestShareContest('192', { fetchImpl: async () => ({ status: 404 }) }), { status: 404 })
+    await assert.rejects(requestShareContest('192', { fetchImpl: async () => ({ status: 503 }) }), /Contest unavailable/)
 })
 
 test('abbreviates each multi-athlete side independently', () => {

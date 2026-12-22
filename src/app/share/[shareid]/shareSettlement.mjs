@@ -4,6 +4,14 @@ export function isShareProcessed(contest) {
         || [4, 5, 6, 7, 8, 9].includes(Number(contest?.contestResultStatusId))
 }
 
+export function isShareJoinable(contest) {
+    if (!contest || isShareProcessed(contest)) return false
+    if (contest.statuses?.gate_status && contest.statuses.gate_status !== 'open') return false
+    if (contest.statuses?.result_status && contest.statuses.result_status !== 'not_started') return false
+    const closeTime = Date.parse(contest.close_time)
+    return !Number.isFinite(closeTime) || closeTime > Date.now()
+}
+
 export function shareParticipantResult(contest, participant, role) {
     const entry = role === 'creator'
         ? contest?.outcomes?.creator

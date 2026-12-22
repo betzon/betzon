@@ -1,4 +1,7 @@
-import { isShareProcessed } from './shareSettlement.mjs'
+import { isShareJoinable, isShareProcessed } from './shareSettlement.mjs'
+import { parseShareContestId } from './loadShareContest.mjs'
+
+export { parseShareContestId }
 
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.betzon.com').replace(/\/$/, '')
 export const OG_IMAGE_WIDTH = 1200
@@ -9,12 +12,6 @@ const API_BASE = (process.env.BETZON_API_BASE || (
         ? 'http://localhost:2040/api/v1'
         : 'https://teams-server-xkro.onrender.com/api/v1'
 )).replace(/\/$/, '')
-
-export function parseShareContestId(value) {
-    const raw = String(value ?? '').trim()
-    if (!/^[1-9]\d*$/.test(raw)) return null
-    return raw
-}
 
 export function shareContestUrl(contestId) {
     return `${SITE_URL}/share/${contestId}`
@@ -51,14 +48,15 @@ export function buildShareTitle(contest) {
     const winners = shareSideNames(contest.winners).join(' & ')
     const losers = shareSideNames(contest.losers).join(' & ')
     const prop = formatPropLabel(contest.config?.prop ?? contest.prop)
-    if (winners && losers && prop) return `${winners} vs ${losers} · ${prop}`
-    if (winners && losers) return `${winners} vs ${losers}`
+    const matchup = [winners, losers].filter(Boolean).join(' vs ')
+    if (matchup) return prop ? `${matchup} · ${prop}` : matchup
     if (contest.caption) return String(contest.caption)
     return 'Betzon Contest'
 }
 
 export function buildShareLinkTitle(contest) {
     if (isShareProcessed(contest)) return contest?.statuses?.result_status === 'refunded' ? 'Contest refunded · Betzon' : 'The results are in! See who won on Betzon.'
+    if (contest && !isShareJoinable(contest)) return buildShareTitle(contest)
     const viewer = contest?.finances?.viewer ?? contest?.viewer
     const raw = String(viewer?.winnings_multiple ?? '').trim()
     const match = raw.match(/^(\d+(?:\.\d+)?)\s*[x×]?$/i)
@@ -93,37 +91,36 @@ export async function fetchShareContest(contestId, {
     fetchImpl = fetch,
     timeoutMs = 4000,
 } = {}) {
-    const id = parseShareContestId(contestId)
-    if (!id) return null
+    try {
+        const { contest } = await requestShareContest(contestId, { fetchImpl, timeoutMs })
+        return contest
+    } catch {
+        return null
+    }
+}
 
+export async function requestShareContest(contestId, { fetchImpl = fetch, timeoutMs = 8000 } = {}) {
+    const id = parseShareContestId(contestId)
+    if (!id) throw Object.assign(new Error('Invalid contest id'), { status: 400 })
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)
     try {
-        const headers = {
-            'Content-Type': 'application/json',
-            platform: 'web',
-            'x-api-key': 'mb52ea2d-4567-4956-9d19-35a7e75a2c17',
+        const response = await fetchImpl(`${API_BASE}/landing/share/${id}`, {
+            headers: {
+                'Content-Type': 'application/json',
+                platform: 'web',
+                'x-api-key': 'mb52ea2d-4567-4956-9d19-35a7e75a2c17',
+            },
+            cache: 'no-store',
+            signal: controller.signal,
+        })
+        if (response.status === 400 || response.status === 404) {
+            throw Object.assign(new Error('Contest not found'), { status: response.status })
         }
-        const bases = [API_BASE]
-        if (API_BASE.includes('localhost')) {
-            bases.push('https://teams-server-xkro.onrender.com/api/v1')
-        }
-        for (const base of bases) {
-            try {
-                const response = await fetchImpl(`${base}/landing/share/${id}`, {
-                    headers,
-                    cache: 'no-store',
-                    signal: controller.signal,
-                })
-                const data = await response.json().catch(() => ({}))
-                if (response.ok && data?.contest) return data.contest
-            } catch {
-                // Try the next base, or fall through to the branded metadata fallback.
-            }
-        }
-        return null
-    } catch {
-        return null
+        if (!response.ok) throw new Error('Contest unavailable')
+        const data = await response.json()
+        if (parseShareContestId(data?.contest?.id) !== id) throw new Error('Contest unavailable')
+        return data
     } finally {
         clearTimeout(timer)
     }

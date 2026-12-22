@@ -1,7 +1,7 @@
 "use client"
 import { useId, useState } from 'react'
 import Image from 'next/image'
-import { isShareProcessed, shareParticipantResult } from './shareSettlement.mjs'
+import { isShareJoinable, shareParticipantResult } from './shareSettlement.mjs'
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Stack, Typography } from '@mui/material'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faCircleInfo } from '@fortawesome/free-solid-svg-icons'
@@ -223,8 +223,7 @@ export default function ShareContestCard({
         : null
     const creator = contest?.creator
     const opponents = contest?.opponents ?? []
-    const processed = isShareProcessed(contest)
-    const joinCta = processed ? null : getJoinCta(contest)
+    const joinCta = isShareJoinable(contest) ? getJoinCta(contest) : null
 
     return (
         <Stack
